@@ -1,0 +1,12 @@
+Package: rooznegar
+Version: 1.0.0
+Architecture: all
+Section: utils
+Priority: optional
+Maintainer: Pars-K <261751153+Pars-K@users.noreply.github.com>
+Depends: python3 (>= 3.9), python3-pyside6.qtwidgets | python3-pyqt6, python3-gi, python3-dbus, python3-xlsxwriter, qt6-qpa-plugins
+Recommends: qt6-wayland
+Homepage: https://github.com/Pars-K/rooznegar
+Description: Native Qt activity journal for KDE Plasma
+ Record foreground app names and window captions locally with KWin.
+ Review Persian daily and weekly reports or export them as XLSX.

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Rooznegar
+Name[fa]=روزنگار
+Comment=Track active windows and review daily or weekly activity
+Comment[fa]=ثبت پنجرهٔ فعال و مرور گزارش روزانه و هفتگی
+Exec=/usr/bin/rooznegar
+TryExec=/usr/bin/rooznegar
+Icon=rooznegar
+Terminal=false
+StartupNotify=true
+Categories=Office;Utility;Qt;KDE;
+Keywords=time;tracker;activity;productivity;
