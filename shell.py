@@ -62,7 +62,8 @@ class Tray(C.QObject):
         self.menu = W.QMenu(window)
         self.toggle = self.menu.addAction('روشن کردن ثبت', window.toggle)
         self.toggle.setEnabled(not demo)
-        self.menu.addAction('نمایش گزارش', window.reveal)
+        self.show_report = self.menu.addAction('نمایش گزارش', window.reveal)
+        self.settings = self.menu.addAction('تنظیمات',window.settings)
         self.menu.addSeparator()
         self.autostart = self.menu.addAction('اجرا هنگام ورود به دسکتاپ')
         self.autostart.setCheckable(True)
@@ -70,7 +71,7 @@ class Tray(C.QObject):
         self.autostart.setEnabled(not demo)
         self.autostart.triggered.connect(self.change_startup)
         self.menu.addSeparator()
-        self.menu.addAction('توقف و خروج', W.QApplication.quit)
+        self.quit_action = self.menu.addAction('توقف و خروج', W.QApplication.quit)
         self.icon = W.QSystemTrayIcon(self.icons[0],self)
         self.icon.setContextMenu(self.menu)
         self.icon.activated.connect(self.activate)
@@ -86,7 +87,7 @@ class Tray(C.QObject):
             set_startup(checked)
         except OSError as error:
             self.autostart.setChecked(startup_path().exists())
-            W.QMessageBox.warning(self.window, 'روزنگار', str(error))
+            W.QMessageBox.warning(self.window,self.window.windowTitle(), str(error))
 
     def activate(self, reason):
         if reason == W.QSystemTrayIcon.ActivationReason.Trigger:
@@ -96,7 +97,15 @@ class Tray(C.QObject):
 
     def status(self, active):
         self.icon.setIcon(self.icons[int(active)])
-        state = 'ثبت روشن است' if active else 'ثبت خاموش است'
-        self.icon.setToolTip(f'روزنگار • {state}\nکلیک برای تغییر وضعیت، راست‌کلیک برای منو')
-        self.toggle.setText('خاموش کردن ثبت' if active else 'روشن کردن ثبت')
+        tr = self.window.options.tr
+        self.show_report.setText(tr('نمایش گزارش','Show report'))
+        self.settings.setText(tr('تنظیمات','Settings'))
+        self.autostart.setChecked(startup_path().exists())
+        self.autostart.setText(tr('اجرا هنگام ورود به دسکتاپ','Launch at login'))
+        self.quit_action.setText(tr('توقف و خروج','Stop and quit'))
+        state = tr('ثبت روشن است','Recording') if active else tr('ثبت خاموش است','Recording off')
+        self.icon.setToolTip(tr(f'روزنگار • {state}\nکلیک برای تغییر وضعیت، راست‌کلیک برای منو',
+                                f'Rooznegar • {state}\nClick to toggle recording, right-click for menu'))
+        self.menu.setLayoutDirection(self.window.layoutDirection())
+        self.toggle.setText(tr('خاموش کردن ثبت','Stop recording') if active else tr('روشن کردن ثبت','Start recording'))
         self.window.setWindowIcon(self.icons[int(active)])

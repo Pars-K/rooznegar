@@ -6,6 +6,8 @@ from views import ActivityChart, ActivityModel, persian_day, swatch, FA, JALALI
 from reports import Selection, duration
 from shell import Tray
 from exporter import workbook
+from appearance import Backdrop, load_fonts, effective, style, THEMES
+from preferences import Options, Settings, date_pair
 
 CHECK = Qt.CheckState
 SIZE = W.QHeaderView.ResizeMode
@@ -48,6 +50,9 @@ class Window(W.QMainWindow):
     def __init__(self, journal, recorder):
         super().__init__()
         self.journal, self.recorder = journal, recorder
+        load_fonts()
+        self.options = Options.load() if recorder else Options()
+        self.through = None
         self.day = self.today = date.today()
         self.weekly = False
         self.selection = Selection()
@@ -56,9 +61,9 @@ class Window(W.QMainWindow):
         self.visible_rows = []
         self.setWindowTitle('روزنگار  |  Rooznegar')
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        self.resize(1220,785)
+        self.resize(1290,830)
         self.setMinimumSize(945,610)
-        root = W.QWidget()
+        root = Backdrop()
         self.setCentralWidget(root)
         body = W.QVBoxLayout(root)
         body.setContentsMargins(22,16,22,14)
@@ -66,7 +71,8 @@ class Window(W.QMainWindow):
         top = row(body)
         self.logo = label()
         top.addWidget(self.logo)
-        top.addWidget(label('روزنگار','brand'))
+        self.brand = label('روزنگار','brand')
+        top.addWidget(self.brand)
         top.addStretch()
         self.state = label('', 'muted')
         top.addWidget(self.state)
@@ -75,7 +81,7 @@ class Window(W.QMainWindow):
         top.addWidget(self.record)
         self.tray = Tray(self, recorder is None)
         self.menu_button = button('تنظیمات')
-        self.menu_button.setMenu(self.tray.menu)
+        self.menu_button.clicked.connect(self.settings)
         top.addWidget(self.menu_button)
         self.notice = label('', 'notice')
         self.notice.setWordWrap(True)
@@ -85,15 +91,20 @@ class Window(W.QMainWindow):
         nav = row(body, 7)
         self.daily = button('روزانه', lambda: self.navigate(self.day, False))
         self.week = button('هفتگی', lambda: self.navigate(self.day, True))
-        for btn in (self.daily, self.week):
+        self.range_button = button('',self.pick_range)
+        self.range_button.setMinimumWidth(124)
+        for btn in (self.daily, self.week,self.range_button):
             btn.setCheckable(True)
             nav.addWidget(btn)
         nav.addSpacing(15)
-        nav.addWidget(button('›', lambda: self.move_period(-1)))
+        self.prev = button('›',lambda: self.move_period(-1))
+        nav.addWidget(self.prev)
         self.date_btn = button('', self.calendar)
         nav.addWidget(self.date_btn)
-        nav.addWidget(button('‹', lambda: self.move_period(1)))
-        nav.addWidget(button('امروز',lambda: self.navigate(date.today())))
+        self.next = button('‹',lambda: self.move_period(1))
+        nav.addWidget(self.next)
+        self.today_button = button('امروز',lambda: self.navigate(date.today()))
+        nav.addWidget(self.today_button)
         nav.addStretch()
         self.save = button('↓   خروجی اکسل', self.export, 'export')
         nav.addWidget(self.save)
@@ -118,12 +129,14 @@ class Window(W.QMainWindow):
         content = row(body,14)
         body.setStretchFactor(content,1)
         sidebar = panel(content,stretch=1)
-        sidebar.parentWidget().setMinimumWidth(265)
+        sidebar.parentWidget().setMinimumWidth(305)
         sidebar.parentWidget().setMaximumWidth(337)
         controls = row(sidebar)
-        controls.addWidget(label('فیلتر فعالیت‌ها','section'))
+        self.filters = label('فیلتر فعالیت‌ها','section')
+        controls.addWidget(self.filters)
         controls.addStretch()
-        controls.addWidget(button('بازنشانی',self.reset,'reset'))
+        self.reset_button = button('بازنشانی',self.reset,'reset')
+        controls.addWidget(self.reset_button)
         self.query = W.QLineEdit()
         self.query.setPlaceholderText('جست‌وجوی برنامه یا عنوان…')
         self.query.setClearButtonEnabled(True)
@@ -174,58 +187,80 @@ class Window(W.QMainWindow):
         self.hint = label('', 'muted')
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         body.addWidget(self.hint)
-        self.theme()
-        self.sync()
-        self.reload()
         self.timer = C.QTimer(self)
         self.timer.timeout.connect(self.tick)
-        self.timer.start(1500)
+        self.apply_options(self.options)
+
+    def settings(self):
+        Settings(self).exec()
+
+    def pick_range(self):
+        result = date_pair(self)
+        if result:
+            self.navigate(result[0],False,result[1])
+        else:
+            self.range_button.setChecked(self.through is not None)
+
+    def apply_options(self,opt):
+        self.options = opt
+        self.journal.minimum = opt.minimum
+        tr = opt.tr
+        self.tr_text = tr
+        direction = tr(Qt.LayoutDirection.RightToLeft,Qt.LayoutDirection.LeftToRight)
+        W.QApplication.setLayoutDirection(direction)
+        self.setLayoutDirection(direction)
+        self.setWindowTitle(tr('روزنگار  |  Rooznegar','Rooznegar'))
+        self.brand.setText(tr('روزنگار','Rooznegar'))
+        self.menu_button.setText(tr('تنظیمات','Settings'))
+        self.daily.setText(tr('روزانه','Day'))
+        self.week.setText(tr('هفتگی','Week'))
+        self.range_button.setText(tr('بازهٔ دلخواه','Date range'))
+        self.prev.setText('‹')
+        self.next.setText('›')
+        self.prev.setToolTip(tr('بازهٔ قبل','Previous period'))
+        self.next.setToolTip(tr('بازهٔ بعد','Next period'))
+        self.today_button.setText(tr('امروز','Today'))
+        self.save.setText(tr('↓   خروجی اکسل','↓   Export Excel'))
+        self.filters.setText(tr('فیلتر فعالیت‌ها','Filter activity'))
+        self.reset_button.setText(tr('بازنشانی','Reset'))
+        self.query.setPlaceholderText(tr('جست‌وجوی برنامه یا عنوان…','Search apps or titles…'))
+        self.total.setAlignment(tr(Qt.AlignmentFlag.AlignRight,Qt.AlignmentFlag.AlignLeft) |
+                                Qt.AlignmentFlag.AlignVCenter)
+        self.model.english = self.chart.english = opt.language == 'en'
+        self.chart.setVisible(opt.chart)
+        self.model.headerDataChanged.emit(Qt.Orientation.Horizontal,0,max(0,len(self.model.cols)-1))
+        for i,title in enumerate(tr(['بازه‌های زمانی','جمع هر عنوان','جمع هر برنامه'],
+                                     ['Intervals','By title','By app'])):
+            self.tabs.setTabText(i,title)
+        self.table.verticalHeader().setDefaultSectionSize(opt.size+(20 if opt.compact else 30))
+        self.timer.start(opt.refresh*1000)
+        self.previous = None
+        self.theme()
+        self.sync()
+        self.reload(force=True)
 
     def theme(self):
-        dark = W.QApplication.palette().window().color().lightness() < 130
-        self.dark = dark
-        bg, base, soft, border, ink, muted, accent = (
-            ('#171e26','#212b35','#293642','#394752','#ecf4f7','#bacad4','#6edfc2')
-            if dark else
-            ('#f2f6f8','#ffffff','#f6f9fb','#d9e3e8','#173445','#566e7e','#067461'))
-        self.setStyleSheet(f"""
-            QMainWindow {{background:{bg}}}
-            QWidget {{color:{ink}; font-size:14px}}
-            QFrame#panel {{background:{base};border:1px solid {border};border-radius:15px}}
-            QLabel#brand {{font-weight:bold;font-size:25px}}
-            QLabel#section {{font-weight:bold;font-size:16px}}
-            QLabel#total {{font-weight:bold;font-size:37px}}
-            QLabel#muted {{color:{muted};font-size:13px}}
-            QLabel#notice {{background:#ffecd0;color:#763708;padding:8px;border-radius:7px}}
-            QPushButton,QLineEdit {{background:{base}; border:1px solid {border};border-radius:8px;
-                                    padding:7px 12px;min-height:20px}}
-            QPushButton:hover,QLineEdit:focus {{border:1px solid {accent}}}
-            QPushButton:checked,QPushButton#record {{background:#087968;color:white;border-color:#087968}}
-            QPushButton#record[active="true"] {{background:#b43550;border-color:#b43550}}
-            QPushButton#reset {{border:none;padding:4px;font-size:12px;color:{accent}}}
-            QPushButton#export {{color:{accent};border-color:{accent};font-weight:bold}}
-            QPushButton:disabled,QPushButton#export:disabled {{color:{muted};background:{soft};border-color:{border}}}
-            QTreeWidget,QTableView {{background:{base};alternate-background-color:{soft};border:0;
-                                      selection-background-color:#127968;selection-color:white}}
-            QTreeWidget::item {{height:32px}}
-            QTreeWidget::item:selected {{background:{soft};color:{ink}}}
-            QTreeWidget {{font-size:13px}}
-            QHeaderView::section {{background:{soft};border:0;padding:8px;color:{muted}}}
-            QTabBar::tab {{background:transparent;padding:9px 14px;color:{muted};border-bottom:3px solid transparent}}
-            QTabBar::tab:selected {{color:{accent};border-color:{accent};font-weight:bold}}
-            QMenu {{background:{base};border:1px solid {border};padding:6px}}
-            QMenu::item {{padding:8px 24px}}
-            QMenu::item:selected {{background:{soft}}}
-        """)
+        opt = self.options
+        theme = effective(opt.theme)
+        self.current_theme = theme
+        root = self.centralWidget()
+        root.theme = theme
+        root.glass = opt.glass and theme is not THEMES['contrast']
+        root.update()
+        self.setStyleSheet(style(theme,root.glass,opt.size,opt.compact))
+        for control in (self.range_button, self.week, self.daily, self.save, self.record, self.menu_button):
+            control.setMinimumWidth(control.fontMetrics().horizontalAdvance(control.text()) + 44)
+        self.chart.ink = theme.ink
+        self.chart.update()
 
     def tick(self):
         self.sync()
-        if (W.QApplication.palette().window().color().lightness() < 130) != self.dark:
+        if effective(self.options.theme) is not self.current_theme:
             self.theme()
         if not self.isVisible() or self.isMinimized():
             return
         if date.today() != self.today:
-            if self.day == self.today:
+            if self.day == self.today and self.through is None:
                 self.day = date.today()
             self.today = date.today()
             self.reload()
@@ -234,15 +269,19 @@ class Window(W.QMainWindow):
 
     def sync(self):
         active = bool(self.recorder and self.recorder.recording)
+        tr = self.tr_text
         error = self.recorder.error if self.recorder else ''
+        if error and self.options.language=='en' and hasattr(self.recorder,'english_error'):
+            error = self.recorder.english_error or error
         available = self.tray.available()
         if (active,error,available) == self.previous:
             return
         self.previous = active,error,available
         self.tray.status(active)
         self.logo.setPixmap(self.tray.icons[1].pixmap(38,38))
-        self.state.setText(('●  در حال ثبت' if active else 'ثبت خاموش است') if self.recorder else 'نسخهٔ نمایشی')
-        self.record.setText('خاموش کردن ثبت' if active else 'روشن کردن ثبت')
+        self.state.setText((tr('●  در حال ثبت','●  Recording') if active else tr('ثبت خاموش است','Recording off'))
+                           if self.recorder else tr('نسخهٔ نمایشی','Demo mode'))
+        self.record.setText(tr('خاموش کردن ثبت','Stop recording') if active else tr('روشن کردن ثبت','Start recording'))
         self.record.setProperty('active',active)
         self.record.style().unpolish(self.record)
         self.record.style().polish(self.record)
@@ -250,9 +289,12 @@ class Window(W.QMainWindow):
         self.notice.setVisible(bool(error))
         if error and not self.isVisible():
             self.reveal()
-        self.hint.setText(('بستن پنجره، ثبت را متوقف نمی‌کند.   •   کلیک روی آیکون کنار ساعت برای روشن و خاموش کردن ثبت'
-                           if available else 'آیکون کنار ساعت در دسترس نیست. با بستن پنجره برنامه متوقف می‌شود.')
-                          if self.recorder else 'داده‌های نمایشی  •  هیچ فعالیتی ثبت نمی‌شود.')
+        self.hint.setText((tr('بستن پنجره، ثبت را متوقف نمی‌کند.   •   کلیک روی آیکون کنار ساعت برای روشن و خاموش کردن ثبت',
+                               'Closing the window keeps recording active. Click the tray icon to toggle recording.')
+                           if available else tr('آیکون کنار ساعت در دسترس نیست. با بستن پنجره برنامه متوقف می‌شود.',
+                                                'No tray available. Closing this window exits Rooznegar.'))
+                          if self.recorder else tr('داده‌های نمایشی  •  هیچ فعالیتی ثبت نمی‌شود.',
+                                                   'Demo data  •  No activity is being recorded.'))
 
     def toggle(self):
         if self.recorder:
@@ -282,12 +324,15 @@ class Window(W.QMainWindow):
             W.QApplication.quit()
 
     def calendar(self):
+        if self.through is not None:
+            return self.pick_range()
         dialog = W.QDialog(self)
-        dialog.setWindowTitle('انتخاب روز')
+        dialog.setWindowTitle(self.tr_text('انتخاب روز','Select a day'))
         calendar = W.QCalendarWidget()
-        calendar.setLocale(FA)
-        calendar.setCalendar(JALALI)
-        calendar.setFirstDayOfWeek(Qt.DayOfWeek.Saturday)
+        calendar.setLocale(self.tr_text(FA,C.QLocale('en_US')))
+        if self.options.language=='fa':
+            calendar.setCalendar(JALALI)
+        calendar.setFirstDayOfWeek(Qt.DayOfWeek(self.options.week_start+1))
         calendar.setVerticalHeaderFormat(W.QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
         calendar.setDateRange(C.QDate(1971,1,1), C.QDate(9998,12,31))
         calendar.setSelectedDate(C.QDate(self.day.year,self.day.month,self.day.day))
@@ -299,11 +344,18 @@ class Window(W.QMainWindow):
             self.navigate(date(d.year(), d.month(), d.day()))
 
     def move_period(self, direction):
-        self.navigate(self.day + timedelta(days=(7 if self.weekly else 1)*direction))
+        length = (self.through-self.day).days+1 if self.through else 7 if self.weekly else 1
+        delta = timedelta(days=length*direction)
+        try:
+            self.navigate(self.day+delta,self.weekly,self.through+delta if self.through else None)
+        except OverflowError:
+            return
 
-    def navigate(self, day, weekly=None):
-        if 1971 <= day.year <= 9998:
-            self.day = day
+    def navigate(self, day, weekly=None, through=None):
+        if not (1971 <= day.year <= 9998) or (through and not day <= through <= date(9998,12,31)):
+            return
+        self.through = through
+        self.day = day
         if weekly is not None:
             self.weekly = weekly
         self.selection = Selection()
@@ -312,15 +364,20 @@ class Window(W.QMainWindow):
         self.reload(force=True)
 
     def reload(self, force=False):
-        report = self.journal.report(self.day, self.weekly)
+        report = self.journal.report(self.day, self.weekly,self.through,self.options.week_start)
         if not force and self.data == report:
             return
         self.data = report
         days = report['days']
-        self.daily.setChecked(not self.weekly)
+        self.daily.setChecked(not self.weekly and self.through is None)
         self.week.setChecked(self.weekly)
-        self.date_btn.setText(persian_day(days[0],'d MMMM') + ' تا ' + persian_day(days[-1])
-                              if self.weekly else persian_day(days[0],'dddd، d MMMM yyyy'))
+        self.range_button.setChecked(self.through is not None)
+        if len(days)>1:
+            fmt = lambda d: persian_day(d) if self.options.language=='fa' else d
+            self.date_btn.setText(fmt(days[0])+self.tr_text(' تا ','  –  ')+fmt(days[-1]))
+        else:
+            self.date_btn.setText(self.tr_text(persian_day(days[0],'dddd، d MMMM yyyy'),
+                                               C.QLocale('en_US').toString(C.QDate.fromString(days[0],Qt.DateFormat.ISODate),'ddd, dd MMM yyyy')))
         self.refresh_filters()
 
     def reset(self):
@@ -395,7 +452,7 @@ class Window(W.QMainWindow):
         self.all.setEnabled(bool(count))
         self.all.setTristate(False)
         self.all.setChecked(bool(chosen) and chosen==count)
-        self.all.setText(f'انتخاب همه   ({chosen} از {count} عنوان)')
+        self.all.setText(self.tr_text(f'انتخاب همه   ({chosen} از {count} عنوان)',f'Select all   ({chosen} of {count} titles)'))
         self.render()
 
     def sort(self, column):
@@ -411,18 +468,21 @@ class Window(W.QMainWindow):
         days = self.data['days']
         apps = len({r['app'] for r in rows})
         titles = len({(r['app'],r['title']) for r in rows})
-        self.caption.setText('مجموع زمان ثبت‌شده' if len(rows)==len(self.data['rows']) else 'مجموع زمان انتخاب‌شده')
+        self.caption.setText(self.tr_text('مجموع زمان ثبت‌شده','Total time') if len(rows)==len(self.data['rows'])
+                             else self.tr_text('مجموع زمان انتخاب‌شده','Selected time'))
         self.total.setText(duration(sum(r['seconds'] for r in rows)))
-        self.counts.setText(f'{apps} برنامه   •   {titles} عنوان   •   {len(rows)} بازه')
+        self.counts.setText(self.tr_text(f'{apps} برنامه   •   {titles} عنوان   •   {len(rows)} بازه',
+                                          f'{apps} apps   •   {titles} titles   •   {len(rows)} intervals'))
         self.chart.populate(rows,days)
         self.save.setEnabled(bool(rows))
         self.empty.setVisible(not rows)
-        self.empty.setText('نتیجه‌ای پیدا نشد. فیلترها را بازنشانی کنید.' if self.data['rows']
-                           else 'برای این تاریخ هنوز بازه‌ای ثبت نشده است.')
+        self.empty.setText(self.tr_text('نتیجه‌ای پیدا نشد. فیلترها را بازنشانی کنید.','No results. Try resetting the filters.')
+                           if self.data['rows'] else self.tr_text('برای این تاریخ هنوز بازه‌ای ثبت نشده است.',
+                                                                  'No intervals recorded for these dates.'))
         self.table.setVisible(bool(rows))
         scroll = self.table.verticalScrollBar().value()
         old = self.model.cols
-        self.model.update_rows(rows,self.weekly,self.tabs.currentIndex())
+        self.model.update_rows(rows,len(days)>1,self.tabs.currentIndex())
         if old != self.model.cols:
             header = self.table.horizontalHeader()
             header.setSortIndicatorShown(False)
@@ -430,28 +490,28 @@ class Window(W.QMainWindow):
                 stretch = key == ('title' if 'title' in self.model.cols else 'app')
                 header.setSectionResizeMode(idx,SIZE.Stretch if stretch else SIZE.Interactive)
                 if not stretch:
-                    self.table.setColumnWidth(idx,{'app':144,'day':122,'count':112}.get(key,96))
+                    self.table.setColumnWidth(idx,{'app':144,'day':146,'count':112}.get(key,96))
             header.setMinimumSectionSize(86)
         self.table.verticalScrollBar().setValue(scroll)
 
     def export(self):
         rows = list(self.model.rows if self.tabs.currentIndex()==0 else self.visible_rows)
         days = self.data['days']
-        name = 'Rooznegar-'+days[0]+('-week' if self.weekly else '')+'.xlsx'
+        name = 'Rooznegar-'+days[0]+('-'+days[-1] if self.through else '-week' if self.weekly else '')+'.xlsx'
         folder = C.QStandardPaths.writableLocation(C.QStandardPaths.StandardLocation.DocumentsLocation)
-        path,_ = W.QFileDialog.getSaveFileName(self,'ذخیرهٔ گزارش',str(Path(folder)/name),'Excel (*.xlsx)')
+        path,_ = W.QFileDialog.getSaveFileName(self,self.tr_text('ذخیرهٔ گزارش','Save report'),str(Path(folder)/name),'Excel (*.xlsx)')
         if not path:
             return
         if not path.lower().endswith('.xlsx'):
             path += '.xlsx'
-            if Path(path).exists() and W.QMessageBox.question(self,'روزنگار','فایل قبلی جایگزین شود؟') != W.QMessageBox.StandardButton.Yes:
+            if Path(path).exists() and W.QMessageBox.question(self,self.windowTitle(),self.tr_text('فایل قبلی جایگزین شود؟','Replace the existing file?')) != W.QMessageBox.StandardButton.Yes:
                 return
         try:
             output = C.QSaveFile(path)
-            data = workbook(rows,days)
+            data = workbook(rows,days,self.options.language)
             if (not output.open(C.QIODevice.OpenModeFlag.WriteOnly) or
                     output.write(data) != len(data) or not output.commit()):
                 raise OSError(output.errorString())
-            self.statusBar().showMessage('ذخیره شد  •  '+path,6000)
+            self.statusBar().showMessage(self.tr_text('ذخیره شد  •  ','Saved  •  ')+path,6000)
         except Exception as error:
-            W.QMessageBox.warning(self,'خطا در ذخیرهٔ گزارش',str(error))
+            W.QMessageBox.warning(self,self.tr_text('خطا در ذخیرهٔ گزارش','Could not save report'),str(error))

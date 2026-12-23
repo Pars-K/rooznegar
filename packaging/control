@@ -1,5 +1,5 @@
 Package: rooznegar
-Version: 1.0.0
+Version: 1.1.0
 Architecture: all
 Section: utils
 Priority: optional
@@ -9,4 +9,5 @@ Recommends: qt6-wayland
 Homepage: https://github.com/Pars-K/rooznegar
 Description: Native Qt activity journal for KDE Plasma
  Record foreground app names and window captions locally with KWin.
- Review Persian daily and weekly reports or export them as XLSX.
+ Review daily, weekly and custom date reports in Persian or English.
+ Filter activities, set minimum durations and export XLSX workbooks.

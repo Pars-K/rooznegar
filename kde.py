@@ -19,7 +19,7 @@ class Recorder(dbus.service.Object):
         self.journal = journal
         self.directory = directory
         self.recording = self.locked = False
-        self.error = ''
+        self.error = self.english_error = ''
         self.owner = ''
         self.pulse = 0
         self.show_window = None
@@ -48,12 +48,14 @@ class Recorder(dbus.service.Object):
             self.journal.observe(self.pulse, item)
         except Exception as err:
             self.recording = False
+            self.english_error = 'Could not save recording. Check available storage. '+str(err)
             self.error = 'ذخیره‌سازی متوقف شد. فضای دیسک را بررسی کنید. ' + str(err)
             GLib.idle_add(self.unload)
 
     def check_signal(self):
         if self.recording and (int(time()) - self.pulse > 6):
             self.stop()
+            self.english_error = 'Lost contact with KWin. Check Plasma and restart recording.'
             self.error = 'ارتباط با KWin قطع شد. پس از بررسی نشست Plasma، ثبت را دوباره روشن کنید.'
         return True
 
@@ -64,12 +66,13 @@ class Recorder(dbus.service.Object):
         try:
             self.call('unloadScript', 's', (PLUGIN,))
         except dbus.DBusException as err:
+            self.english_error = 'Could not unload the KWin script. '+str(err)
             self.error = 'خطا در غیرفعال کردن اسکریپت KWin. ' + str(err)
 
     def start(self):
         if self.recording:
             return
-        self.error = ''
+        self.error = self.english_error = ''
         try:
             self.owner = self.bus.get_name_owner(KWIN)
             try:
@@ -97,6 +100,7 @@ class Recorder(dbus.service.Object):
                     self.call('run', path=f'/{sid}', interface='org.kde.kwin.Script')
         except Exception as err:
             self.stop()
+            self.english_error = 'Could not start recording. Run inside KDE Plasma. '+str(err)
             self.error = 'شروع ثبت ممکن نشد. برنامه را در نشست KDE Plasma اجرا کنید. ' + str(err)
 
     def stop(self):

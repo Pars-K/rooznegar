@@ -35,6 +35,8 @@ def swatch(app):
 
 
 class ActivityModel(C.QAbstractTableModel):
+    english = False
+    en_labels = dict(day="Date",start="Start",end="End",app="App",title="Window or tab",seconds="Duration",count="Intervals",share="Share")
     labels = dict(day='تاریخ', start='شروع', end='پایان', app='برنامه',
                   title='عنوان پنجره یا تب', seconds='مدت', count='تعداد بازه', share='سهم')
 
@@ -80,7 +82,7 @@ class ActivityModel(C.QAbstractTableModel):
 
     def headerData(self, section, orientation, role=ROLE.DisplayRole):
         if role == ROLE.DisplayRole and orientation == Qt.Orientation.Horizontal:
-            return self.labels[self.cols[section]]
+            return (self.en_labels if self.english else self.labels)[self.cols[section]]
 
     def data(self, index, role=ROLE.DisplayRole):
         if not index.isValid():
@@ -90,7 +92,7 @@ class ActivityModel(C.QAbstractTableModel):
         value = row[key]
         if role == ROLE.DisplayRole:
             if key == 'day':
-                return persian_day(value, 'ddd d MMM')
+                return value if self.english else persian_day(value)
             if key == 'seconds':
                 return duration(value)
             if key == 'share':
@@ -111,6 +113,8 @@ class ActivityModel(C.QAbstractTableModel):
 
 class ActivityChart(W.QWidget):
     picked = Signal(str)
+    english = False
+    ink = '#192d39'
 
     def __init__(self):
         super().__init__()
@@ -126,8 +130,9 @@ class ActivityChart(W.QWidget):
         self.update()
 
     def mousePressEvent(self, event):
-        if len(self.days) == 7 and event.button() == Qt.MouseButton.LeftButton:
-            self.picked.emit(self.days[6 - min(6, int(event.position().x()*7/self.width()))])
+        if len(self.days)>1 and event.button() == Qt.MouseButton.LeftButton:
+            i = min(len(self.days)-1,int(event.position().x()*len(self.days)/self.width()))
+            self.picked.emit(self.days[i if self.english else -1-i])
 
     def mouseMoveEvent(self, event):
         for rect, text in reversed(self.areas):
@@ -142,12 +147,12 @@ class ActivityChart(W.QWidget):
         try:
             p.setRenderHint(G.QPainter.RenderHint.Antialiasing)
             font = self.font()
-            font.setPixelSize(12)
+            font.setPixelSize(13)
             p.setFont(font)
-            p.setPen(self.palette().color(G.QPalette.ColorRole.Text))
-            faded = self.palette().color(G.QPalette.ColorRole.Text)
+            p.setPen(G.QColor(self.ink))
+            faded = G.QColor(self.ink)
             faded.setAlpha(22)
-            if len(self.days) == 7:
+            if len(self.days)>1:
                 self.week(p, faded)
             else:
                 self.day(p, faded)
@@ -180,12 +185,23 @@ class ActivityChart(W.QWidget):
             x -= length
 
     def week(self, p, faded):
-        data = [groups([r for r in self.rows if r['day']==d]) for d in self.days]
+        from collections import defaultdict
+        by_day = defaultdict(list)
+        for row in self.rows:
+            by_day[row['day']].append(row)
+        n = len(self.days)
+        step = max(1,(n-1)//max(1,self.width()//6)+1)
+        data = [groups([r for d in self.days[j:j+step] for r in by_day[d]]) for j in range(0,n,step)]
+        gap = self.width()/len(data)
         totals = [sum(a['seconds'] for a in apps) for apps in data]
         scale = 66/max(1,max(totals))
         for i, apps in enumerate(data):
-            x = round(self.width()*(6.5-i)/7)
-            w = int(self.width()/13)
+            x = round(gap*(i+.5 if self.english else len(data)-.5-i))
+            w = max(3,min(75,int(gap*.67)))
+            first = self.days[i*step]
+            last = self.days[min(n-1,(i+1)*step-1)]
+            dates = first if first==last else first+' – '+last
+            self.areas.append((C.QRect(x-w//2,26,w,66),dates+'   '+duration(totals[i])))
             p.fillRect(x-w//2,26,w,66,faded)
             y = 92
             for app in apps:
@@ -193,6 +209,14 @@ class ActivityChart(W.QWidget):
                 y -= h
                 rect = C.QRect(x-w//2,y,w,h)
                 p.fillRect(rect,G.QColor(app['color']))
-                self.areas.append((rect, app['app']+'  '+duration(app['seconds'])))
-            p.drawText(C.QRect(x-43,0,86,23),CENTER,duration(totals[i]))
-            p.drawText(C.QRect(x-43,95,86,23),CENTER,persian_day(self.days[i],'dddd'))
+                self.areas.append((rect, dates+'  •  '+app['app']+'  '+duration(app['seconds'])))
+            if gap>=76:
+                p.drawText(C.QRect(x-40,0,80,23),CENTER,duration(totals[i]))
+            every = max(1,int(84/gap)+1)
+            if i%every==0 or gap>=76:
+                date = C.QDate.fromString(first,Qt.DateFormat.ISODate)
+                if n==7:
+                    text = C.QLocale('en_US').dayName(date.dayOfWeek()) if self.english else persian_day(first,'dddd')
+                else:
+                    text = date.toString('MM/dd') if self.english else persian_day(first,'d MMM')
+                p.drawText(C.QRect(min(self.width()-82,max(0,x-41)),95,82,23),CENTER,text)

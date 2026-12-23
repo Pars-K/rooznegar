@@ -1,5 +1,6 @@
 """SQLite journal and local calendar boundaries for the desktop client."""
 from datetime import date, datetime, timedelta
+from pathlib import Path
 import hashlib
 import colorsys
 import sqlite3
@@ -32,9 +33,13 @@ def midnight(day):
     return int(datetime.combine(day, datetime.min.time()).timestamp())
 
 
-def days_for(day, weekly):
+def days_for(day, weekly, through=None, week_start=5):
+    if through is not None:
+        if through < day:
+            raise ValueError('End date precedes start date')
+        return [day + timedelta(days=i) for i in range((through-day).days+1)]
     if weekly:
-        day -= timedelta(days=(day.weekday() + 2) % 7)
+        day -= timedelta(days=(day.weekday() - week_start) % 7)
     return [day + timedelta(days=i) for i in range(7 if weekly else 1)]
 
 
@@ -43,9 +48,13 @@ def clock(epoch):
 
 
 class Journal:
-    def __init__(self, path):
+    def __init__(self, path, minimum=1):
+        self.path = path
+        self.minimum = minimum
+        self.pending = None
         self.db = sqlite3.connect(path)
         self.db.executescript("""
+            PRAGMA secure_delete=ON;
             CREATE TABLE IF NOT EXISTS periods(
                 id INTEGER PRIMARY KEY, begin INTEGER NOT NULL,
                 finish INTEGER NOT NULL, app TEXT NOT NULL, title TEXT NOT NULL
@@ -65,14 +74,21 @@ class Journal:
         # Do not bridge suspend, a missing KWin heartbeat or a clock jump.
         if self.last is not None and not 0 <= now - self.last <= 5:
             self.close_period(self.last)
-        if self.current and self.current[1] != item:
+        if self.pending and self.pending[1] != item:
             self.close_period(now)
-        if item and not self.current:
-            self.current = (self.append(now, now, *item), item)
-            self.saved = now
+        if item and not self.pending:
+            self.pending = (now, item, self.minimum)
         self.last = now
+        self.qualify(now)
         if self.current and now - self.saved >= 10:
             self.save(now)
+
+    def qualify(self, now):
+        if self.pending and not self.current:
+            start, item, minimum = self.pending
+            if now - start >= minimum:
+                self.current = (self.append(start, now, *item), item)
+                self.saved = now
 
     def save(self, now):
         with self.db:
@@ -80,21 +96,61 @@ class Journal:
         self.saved = now
 
     def close_period(self, now):
+        self.qualify(now)
         if self.current:
             self.save(now)
             self.current = None
+        self.pending = None
         self.last = None
 
     def stop(self, now):
         if self.last is not None:
             self.close_period(now if 0 <= now - self.last <= 5 else self.last)
 
-    def report(self, day, weekly):
-        days = days_for(day, weekly)
+    def affected(self, start=None, end=None):
+        if start is None and end is None:
+            return self.db.execute('SELECT count(*) FROM periods').fetchone()[0]
+        if start is None or end is None or start >= end:
+            raise ValueError('Choose a positive time span')
+        return self.db.execute(
+            'SELECT count(*) FROM periods WHERE begin<? AND (finish>? OR begin>=?)',
+            (end,start,start)).fetchone()[0]
+
+    def erase(self, start, end):
+        """Subtract the half-open interval [start, end) in a single transaction."""
+        if self.pending or start >= end:
+            raise ValueError('Stop recording and select a valid range')
+        with self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            # Split intervals that enclose the entire cut. Trim both edges otherwise.
+            self.db.execute('''INSERT INTO periods(begin,finish,app,title)
+                SELECT ?,finish,app,title FROM periods WHERE begin<? AND finish>?''',
+                (end,start,end))
+            self.db.execute('DELETE FROM periods WHERE begin>=? AND begin<? AND finish<=?',
+                            (start,end,end))
+            self.db.execute('UPDATE periods SET finish=? WHERE begin<? AND finish>?',
+                            (start,start,start))
+            self.db.execute('UPDATE periods SET begin=? WHERE begin>=? AND begin<?',
+                            (end,start,end))
+
+    def erase_database(self):
+        """Remove the local database and open a fresh, empty journal."""
+        if self.pending:
+            raise ValueError('Stop recording before deleting the database')
+        path, minimum = self.path, self.minimum
+        self.db.close()
+        try:
+            if str(path) != ':memory:':
+                Path(path).unlink()
+        finally:
+            self.__init__(path, minimum)
+
+    def report(self, day, weekly, through=None, week_start=5):
+        days = days_for(day, weekly, through, week_start)
         first, last = midnight(days[0]), midnight(days[-1] + timedelta(days=1))
         records = self.db.execute(
-            'SELECT id,begin,finish,app,title FROM periods WHERE finish>=? AND begin<? ORDER BY begin,id',
-            (min(first, self.saved) if self.current else first, last))
+            'SELECT id,begin,finish,app,title FROM periods WHERE (finish>=? OR id=?) AND begin<? ORDER BY begin,id',
+            (first, self.current[0] if self.current else -1, last))
         rows = []
         for rid, start, end, app, title in records:
             if self.current and rid == self.current[0]:

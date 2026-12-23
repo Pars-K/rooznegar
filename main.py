@@ -8,6 +8,7 @@ from qt import C, W, Qt
 from journal import Journal, demo_journal
 from shell import APP_ID
 from window import Window
+from preferences import Options
 
 
 def main():
@@ -20,7 +21,7 @@ def main():
     app.setApplicationName('Rooznegar')
     app.setDesktopFileName(APP_ID)
     app.setQuitOnLastWindowClosed(False)
-    app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+    app.setLayoutDirection(Options.load().tr(Qt.LayoutDirection.RightToLeft,Qt.LayoutDirection.LeftToRight))
     if hasattr(app, 'setFallbackSessionManagementEnabled'):
         app.setFallbackSessionManagementEnabled(False)
     recorder = None
@@ -79,5 +80,5 @@ if __name__ == '__main__':
         sys.exit(main())
     except Exception as error:
         app = W.QApplication.instance() or W.QApplication([])
-        W.QMessageBox.critical(None, 'Rooznegar', 'خطا در اجرای روزنگار\n' + str(error))
+        W.QMessageBox.critical(None, 'Rooznegar', Options.load().tr('خطا در اجرای روزنگار','Could not start Rooznegar')+'\n'+str(error))
         sys.exit(1)
