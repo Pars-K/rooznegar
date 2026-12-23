@@ -142,6 +142,33 @@ class Interface(unittest.TestCase):
         w.daily.click()
         self.assertFalse(w.through)
 
+    def test_font_controls(self):
+        for lang, theme in [('fa','lagoon'), ('en','gold')]:
+            self.win.apply_options(Options(language=lang,theme=theme))
+            cfg = Settings(self.win)
+            cfg.show()
+            app.processEvents()
+            self.assertLess(cfg.smaller.x(),cfg.font_size.x())
+            self.assertLess(cfg.font_size.x(),cfg.larger.x())
+            for control in (cfg.smaller,cfg.larger):
+                self.assertGreaterEqual(control.height(),34)
+                self.assertTrue(control.accessibleName())
+            cfg.larger.click()
+            self.assertEqual(cfg.font_size.value(),16)
+            self.assertEqual(cfg.sample.font().pixelSize(),16)
+            for _ in range(6):
+                cfg.smaller.click()
+            self.assertEqual(cfg.font_size.value(),13)
+            self.assertFalse(cfg.smaller.isEnabled())
+            cfg.font_size.setValue(19)
+            self.assertFalse(cfg.larger.isEnabled())
+            cfg.cancel.click()
+            self.assertEqual(self.win.options.size,15)
+            cfg = Settings(self.win)
+            cfg.larger.click()
+            cfg.save.click()
+            self.assertEqual(self.win.options.size,16)
+
     def test_deletion_ui(self):
         w = self.win
         cfg = Settings(w)

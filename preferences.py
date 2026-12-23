@@ -158,6 +158,32 @@ class Tile(W.QPushButton):
         p.end()
 
 
+class FontStep(W.QPushButton):
+    """A scale-independent step button that doesn't use theme arrow glyphs."""
+    def __init__(self, increase, title):
+        super().__init__()
+        self.increase = increase
+        self.setObjectName('fontStep')
+        self.setToolTip(title)
+        self.setAccessibleName(title)
+        self.setFixedSize(38, 36)
+        self.setAutoDefault(False)
+        self.setAutoRepeat(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = G.QPainter(self)
+        p.setRenderHint(G.QPainter.RenderHint.Antialiasing)
+        p.setPen(G.QPen(self.palette().buttonText().color(), 2.2,
+                        Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.translate(self.width() / 2, self.height() / 2)
+        p.drawLine(-7, 0, 7, 0)
+        if self.increase:
+            p.drawLine(0, -7, 0, 7)
+        p.end()
+
+
 class Settings(W.QDialog):
     def __init__(self, window):
         super().__init__(window)
@@ -192,12 +218,14 @@ class Settings(W.QDialog):
             grid.addWidget(tile,i//5,i%5)
             self.tiles.addButton(tile)
             tile.clicked.connect(self.pick)
-        self.size = self.spin(13,19,opt.size)
         self.compact = W.QCheckBox(tr('ردیف‌های فشرده','Compact rows'))
         self.compact.setChecked(opt.compact)
         fonts = W.QHBoxLayout()
-        fonts.addWidget(W.QLabel(tr('اندازهٔ قلم وزیرمتن','Vazirmatn font size')))
-        fonts.addWidget(self.size)
+        fonts.setSpacing(14)
+        font_label = W.QLabel(tr('اندازهٔ قلم وزیرمتن','Vazirmatn font size'))
+        fonts.addWidget(font_label)
+        fonts.addWidget(self.font_controls(opt))
+        font_label.setBuddy(self.font_size)
         fonts.addStretch()
         fonts.addWidget(self.compact)
         appearance.addLayout(fonts)
@@ -205,7 +233,7 @@ class Settings(W.QDialog):
         self.sample.setAlignment(Qt.AlignmentFlag.AlignCenter)
         appearance.addWidget(self.sample)
         self.glass.toggled.connect(self.preview)
-        self.size.valueChanged.connect(self.preview)
+        self.font_size.valueChanged.connect(self.preview_size)
         self.auto.toggled.connect(self.preview)
         general = self.page(tr('زبان و ثبت فعالیت','Language & tracking'))
         form = W.QFormLayout()
@@ -259,6 +287,31 @@ class Settings(W.QDialog):
         box.setSpacing(14)
         return box
 
+    def font_controls(self, opt):
+        tr = opt.tr
+        frame = W.QFrame()
+        frame.setObjectName('fontControls')
+        frame.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        layout = W.QHBoxLayout(frame)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(2)
+        self.smaller = FontStep(False, tr('کوچک‌تر کردن قلم', 'Decrease font size'))
+        self.larger = FontStep(True, tr('بزرگ‌تر کردن قلم', 'Increase font size'))
+        box = self.font_size = W.QSpinBox()
+        box.setObjectName('fontSize')
+        box.setAccessibleName(tr('اندازهٔ قلم به پیکسل', 'Font size in pixels'))
+        box.setLocale(tr(FA, C.QLocale('en_US')))
+        box.setRange(13, 19)
+        box.setButtonSymbols(W.QAbstractSpinBox.ButtonSymbols.NoButtons)
+        box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.setFixedSize(58, 36)
+        box.setValue(opt.size)
+        self.smaller.clicked.connect(box.stepDown)
+        self.larger.clicked.connect(box.stepUp)
+        for control in (self.smaller, box, self.larger):
+            layout.addWidget(control)
+        return frame
+
     def spin(self,a,b,value):
         box = W.QSpinBox()
         box.setRange(a,b)
@@ -280,12 +333,20 @@ class Settings(W.QDialog):
         name = 'auto' if self.auto.isChecked() else self.tiles.checkedButton().key
         theme = effective(name)
         self.setStyleSheet(style(theme,self.glass.isChecked(),15))
-        self.sample.setStyleSheet(f'font-size:{self.size.value()}px;color:{theme.accent};background:{theme.bg};border-radius:8px;padding:8px')
+        self.preview_theme = theme
+        self.preview_size()
+
+    def preview_size(self):
+        theme = self.preview_theme
+        size = self.font_size.value()
+        self.smaller.setEnabled(size > self.font_size.minimum())
+        self.larger.setEnabled(size < self.font_size.maximum())
+        self.sample.setStyleSheet(f'font-size:{size}px;color:{theme.accent};background:{theme.bg};border-radius:10px;padding:8px')
 
     def commit(self):
         opt = Options(language=['fa','en'][self.language.currentIndex()],
                       theme='auto' if self.auto.isChecked() else self.tiles.checkedButton().key,
-                      minimum=self.minimum.value(),size=self.size.value(),glass=self.glass.isChecked(),
+                      minimum=self.minimum.value(),size=self.font_size.value(),glass=self.glass.isChecked(),
                       compact=self.compact.isChecked(),week_start=self.first_day.currentIndex(),
                       refresh=self.refresh.value(),chart=self.show_chart.isChecked())
         try:

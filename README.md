@@ -19,6 +19,7 @@ To upgrade, quit the previous version from the tray before installing the new pa
 Open **تنظیمات / Settings** from the main window or the tray.
 
 - **Appearance** includes 15 palettes, translucent panels, font size and compact rows. The default follows your desktop colors. High Contrast uses opaque panels. The glass effect is drawn over an in-app gradient and does not require compositor blur.
+- **Font size** can be adjusted from 13 to 19 pixels. Click or hold the minus and plus buttons, or edit the number directly. The preview updates immediately. Choose **Save settings** to apply the size.
 - **Language & tracking** switches between Persian (RTL, Persian dates) and English (LTR, Gregorian dates). Choose the first day of the week, chart visibility, refresh interval and login startup here.
 - **Minimum interval** is measured in seconds and defaults to 1. Changes apply from the next interval. With 60 seconds selected, a 10-second visit never reaches SQLite. A continuous visit of 60 seconds or longer counts from its original start. Separate visits are evaluated independently. An interval in memory can be lost on a crash. The minimum does not modify old history.
 - **Manage data** offers permanent deletion. See the deletion rules below.

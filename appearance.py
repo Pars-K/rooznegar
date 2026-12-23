@@ -122,6 +122,17 @@ def style(t, glass, size, compact=False):
     QPushButton#export {{color:{t.accent};border-color:{t.accent};font-weight:700}}
     QPushButton:disabled,QPushButton#export:disabled,QPushButton#record:disabled {{
         color:{t.muted};background:{soft};border-color:{edge}}}
+    QFrame#fontControls {{background:{soft};border:1px solid {edge};border-radius:13px}}
+    QSpinBox#fontSize {{background:transparent;border:1px solid transparent;border-radius:7px;
+        min-height:34px;padding:0;font-size:18px;font-weight:700;color:{t.ink}}}
+    QSpinBox#fontSize:focus {{background:{t.card};border-color:{t.accent}}}
+    QPushButton#fontStep {{min-height:34px;padding:0;border-radius:9px;background:{t.card};
+        border:1px solid {edge};color:{t.accent}}}
+    QPushButton#fontStep:hover,QPushButton#fontStep:focus {{
+        border-color:{t.accent};background:{button_hover}}}
+    QPushButton#fontStep:pressed {{background:{t.accent};color:{t.on}}}
+    QPushButton#fontStep:disabled {{background:transparent;border-color:transparent;
+        color:{blend(soft,t.ink,36)}}}
     QAbstractItemView {{background:{t.card}; color:{t.ink};selection-background-color:{t.accent};selection-color:{t.on}}}
     QTreeWidget,QTableView {{background:transparent;alternate-background-color:{row};border:0}}
     QTreeWidget::item {{height:{line_height+10}px}}
