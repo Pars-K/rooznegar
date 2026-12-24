@@ -165,11 +165,19 @@ class Window(W.QMainWindow):
         for title in ['بازه‌های زمانی','جمع هر عنوان','جمع هر برنامه']:
             self.tabs.addTab(title)
         self.tabs.currentChanged.connect(self.render)
-        sheet.addWidget(self.tabs)
+        table_tools = row(sheet)
+        table_tools.addWidget(self.tabs,1)
+        self.delete_button = button('',self.delete_selected,'deleteRow')
+        table_tools.addWidget(self.delete_button)
         self.table = W.QTableView()
         self.model = ActivityModel(self.table)
         self.table.setModel(self.model)
         self.table.setSelectionBehavior(W.QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(W.QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.selectionModel().selectionChanged.connect(self.update_delete)
+        self.delete_key = G.QShortcut(G.QKeySequence(Qt.Key.Key_Delete), self.table)
+        self.delete_key.setContext(Qt.ShortcutContext.WidgetShortcut)
+        self.delete_key.activated.connect(self.delete_selected)
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(True)
         self.table.setWordWrap(False)
@@ -221,6 +229,7 @@ class Window(W.QMainWindow):
         self.next.setToolTip(tr('بازهٔ بعد','Next period'))
         self.today_button.setText(tr('امروز','Today'))
         self.save.setText(tr('↓   خروجی اکسل','↓   Export Excel'))
+        self.delete_button.setText(tr('حذف سطر','Delete row'))
         self.filters.setText(tr('فیلتر فعالیت‌ها','Filter activity'))
         self.reset_button.setText(tr('بازنشانی','Reset'))
         self.query.setPlaceholderText(tr('جست‌وجوی برنامه یا عنوان…','Search apps or titles…'))
@@ -459,9 +468,71 @@ class Window(W.QMainWindow):
         header = self.table.horizontalHeader()
         descending = (self.model.order or (None,True)) == (self.model.cols[column], False)
         order = Qt.SortOrder.DescendingOrder if descending else Qt.SortOrder.AscendingOrder
+        selected = self.selected_row()
         self.model.sort(column,order)
+        self.restore_selection(selected)
         header.setSortIndicator(column,order)
         header.setSortIndicatorShown(True)
+
+    def selected_row(self):
+        if self.tabs.currentIndex()!=0 or 'start' not in self.model.cols:
+            return None
+        indexes = self.table.selectionModel().selectedRows()
+        if len(indexes)==1 and 0 <= indexes[0].row() < len(self.model.rows):
+            return self.model.rows[indexes[0].row()]
+        return None
+
+    def restore_selection(self, selected):
+        if selected and self.tabs.currentIndex()==0:
+            for index,row in enumerate(self.model.rows):
+                if row['id']==selected['id'] and row['begin_ts']==selected['begin_ts']:
+                    flags = C.QItemSelectionModel.SelectionFlag
+                    self.table.selectionModel().setCurrentIndex(
+                        self.model.index(index,0),flags.ClearAndSelect | flags.Rows)
+                    break
+        self.update_delete()
+
+    def update_delete(self):
+        selected = self.selected_row()
+        live = selected is not None and self.journal.is_live(selected)
+        enabled = selected is not None and not live
+        self.delete_button.setVisible(self.tabs.currentIndex()==0)
+        self.delete_button.setEnabled(enabled)
+        self.delete_key.setEnabled(enabled)
+        self.delete_button.setToolTip(
+            self.tr_text('برای حذف بازهٔ جاری ابتدا ثبت را متوقف کنید.','Stop recording to delete the current interval.')
+            if live else self.tr_text('یک بازه را انتخاب کنید و Delete را بزنید.','Select an interval and press Delete.'))
+
+    def delete_selected(self):
+        row = self.selected_row()
+        if row is None or self.journal.is_live(row):
+            return
+        tr = self.tr_text
+        msg = W.QMessageBox(self)
+        msg.setWindowTitle(self.delete_button.text())
+        msg.setIcon(W.QMessageBox.Icon.Warning)
+        msg.setTextFormat(Qt.TextFormat.PlainText)
+        msg.setText(tr('این بازه برای همیشه حذف شود؟','Permanently delete this interval?'))
+        day = tr(persian_day(row['day']),row['day'])
+        msg.setInformativeText(f"{row['app']}  •  {row['title'][:180]}\n{day}\n"
+                               f"\u2066{row['start']} – {row['end']}\u2069")
+        confirm = msg.addButton(tr('حذف','Delete'),W.QMessageBox.ButtonRole.DestructiveRole)
+        cancel = msg.addButton(tr('انصراف','Cancel'),W.QMessageBox.ButtonRole.RejectRole)
+        msg.setDefaultButton(cancel)
+        msg.setEscapeButton(cancel)
+        msg.exec()
+        if msg.clickedButton() != confirm:
+            return
+        try:
+            removed = self.journal.delete_row(row)
+        except Exception as error:
+            W.QMessageBox.warning(self,msg.windowTitle(),str(error))
+            return
+        self.table.clearSelection()
+        self.reload(force=True)
+        self.statusBar().showMessage(
+            tr('بازه حذف شد.','Interval deleted.') if removed else
+            tr('بازه تغییر کرده است. چیزی حذف نشد.','The interval changed. Nothing was deleted.'),4000)
 
     def render(self):
         rows = self.visible_rows
@@ -482,6 +553,7 @@ class Window(W.QMainWindow):
         self.table.setVisible(bool(rows))
         scroll = self.table.verticalScrollBar().value()
         old = self.model.cols
+        selected = self.selected_row()
         self.model.update_rows(rows,len(days)>1,self.tabs.currentIndex())
         if old != self.model.cols:
             header = self.table.horizontalHeader()
@@ -492,6 +564,7 @@ class Window(W.QMainWindow):
                 if not stretch:
                     self.table.setColumnWidth(idx,{'app':144,'day':146,'count':112}.get(key,96))
             header.setMinimumSectionSize(86)
+        self.restore_selection(selected)
         self.table.verticalScrollBar().setValue(scroll)
 
     def export(self):

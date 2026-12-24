@@ -92,7 +92,7 @@ class Interface(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        patcher = patch.dict(os.environ,XDG_CONFIG_HOME=tmp.name)
+        patcher = patch.dict(os.environ,XDG_CONFIG_HOME=tmp.name,LOCALAPPDATA=tmp.name)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.win = Window(demo_journal(),None)

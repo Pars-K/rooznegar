@@ -1,12 +1,11 @@
 """Rooznegar desktop entry point. No HTTP server or browser."""
 import argparse
 import os
-from pathlib import Path
 import signal
 import sys
 from qt import C, W, Qt
 from journal import Journal, demo_journal
-from shell import APP_ID
+from shell import APP_ID, data_directory
 from window import Window
 from preferences import Options
 
@@ -25,8 +24,18 @@ def main():
     if hasattr(app, 'setFallbackSessionManagementEnabled'):
         app.setFallbackSessionManagementEnabled(False)
     recorder = None
+    session = None
     if args.demo:
         journal = demo_journal()
+    elif sys.platform == 'win32':
+        from windows import Recorder, Session
+        directory = data_directory()
+        directory.mkdir(parents=True,exist_ok=True)
+        session = Session(directory)
+        if not session.acquire():
+            return 0
+        journal = Journal(directory/'activity.sqlite3')
+        recorder = Recorder(journal)
     else:
         import dbus
         from dbus.mainloop.glib import DBusGMainLoop
@@ -37,7 +46,7 @@ def main():
         if bus.request_name(APP_ID, dbus.bus.NAME_FLAG_DO_NOT_QUEUE) != dbus.bus.REQUEST_NAME_REPLY_PRIMARY_OWNER:
             bus.call_blocking(APP_ID, '/Journal', 'local.rooznegar.Journal','Show','',(),timeout=4)
             return 0
-        directory = Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')/'rooznegar'
+        directory = data_directory()
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         journal = Journal(directory/'activity.sqlite3')
         recorder = Recorder(bus, journal, directory)
@@ -53,7 +62,9 @@ def main():
         pump.start(200)
 
     window = Window(journal,recorder)
-    if recorder:
+    if session:
+        session.attach(window)
+    elif recorder:
         recorder.show_window = window.reveal
     if args.tray and recorder:
         def fallback():
@@ -68,6 +79,8 @@ def main():
         if recorder:
             recorder.stop()
         journal.db.close()
+        if session:
+            session.close()
 
     app.aboutToQuit.connect(shutdown)
     for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal,"SIGHUP",signal.SIGTERM)):

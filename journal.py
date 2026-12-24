@@ -145,6 +145,37 @@ class Journal:
         finally:
             self.__init__(path, minimum)
 
+    def is_live(self, row):
+        return self.current is not None and row['record_id'] == self.current[0]
+
+    def delete_row(self, row):
+        """Delete only the selected local-day slice, even for overlapping records."""
+        rid = row['record_id']
+        if self.is_live(row):
+            return False
+        day = date.fromisoformat(row['day'])
+        with self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            record = self.db.execute(
+                'SELECT begin,finish,app,title FROM periods WHERE id=?', (rid,)).fetchone()
+            if not record:
+                return False
+            start, end, app, title = record
+            a = max(start, midnight(day))
+            b = min(end, midnight(day+timedelta(days=1)))
+            if a >= b or (a,b,app,title) != (row['begin_ts'],row['end_ts'],row['app'],row['title']):
+                return False
+            if start < a:
+                self.db.execute('UPDATE periods SET finish=? WHERE id=?',(a,rid))
+                if b < end:
+                    self.db.execute('INSERT INTO periods(begin,finish,app,title) VALUES(?,?,?,?)',
+                                    (b,end,app,title))
+            elif b < end:
+                self.db.execute('UPDATE periods SET begin=? WHERE id=?',(b,rid))
+            else:
+                self.db.execute('DELETE FROM periods WHERE id=?',(rid,))
+        return True
+
     def report(self, day, weekly, through=None, week_start=5):
         days = days_for(day, weekly, through, week_start)
         first, last = midnight(days[0]), midnight(days[-1] + timedelta(days=1))
@@ -160,7 +191,8 @@ class Journal:
                 local = date.fromtimestamp(start)
                 boundary = midnight(local + timedelta(days=1))
                 finish = min(end, boundary)
-                rows.append(dict(id=f'{rid}-{local}', day=str(local), start=clock(start),
+                rows.append(dict(id=f'{rid}-{local}',record_id=rid,begin_ts=start,end_ts=finish,
+                                 day=str(local), start=clock(start),
                                  end='24:00:00' if finish == boundary else clock(finish),
                                  seconds=finish-start, app=app, title=title, color=color(app)))
                 start = finish

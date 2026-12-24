@@ -120,6 +120,8 @@ def style(t, glass, size, compact=False):
     QPushButton#record[active="true"],QPushButton#danger {{background:#b52845;color:white;border-color:#b52845}}
     QPushButton#reset {{background:transparent;border:none;padding:4px;font-size:{size-1}px;color:{t.accent}}}
     QPushButton#export {{color:{t.accent};border-color:{t.accent};font-weight:700}}
+    QPushButton#deleteRow:enabled {{color:{'#ff99ab' if t.dark else '#a01436'};border-color:{'#eb8195' if t.dark else '#d897a4'}}}
+    QPushButton#deleteRow:enabled:hover {{background:#b52845;color:white}}
     QPushButton:disabled,QPushButton#export:disabled,QPushButton#record:disabled {{
         color:{t.muted};background:{soft};border-color:{edge}}}
     QFrame#fontControls {{background:{soft};border:1px solid {edge};border-radius:13px}}

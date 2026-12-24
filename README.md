@@ -1,8 +1,16 @@
 # Rooznegar
 
-Rooznegar is a native Qt 6 activity journal for KDE Plasma. Click the tray icon to start tracking the foreground window, then review your day, week or a custom date range in Persian or English. The app runs locally without a browser, web server or cloud account.
+Rooznegar is a native Qt 6 activity journal for Windows and KDE Plasma. Click the tray icon to start tracking the foreground window, then review your day, week or a custom date range in Persian or English. The app runs locally without a browser, web server or cloud account.
 
 ![Daily report with fictional activity](desktop.png)
+
+## Run on Windows x64
+
+1. Download the Windows x64 `.exe` from [Releases](https://github.com/Pars-K/rooznegar/releases/latest). This portable build includes Python, Qt and the fonts. It is unsigned.
+2. Put it in a permanent folder and double-click it. Recording starts off. The tray icon may be in the hidden icons menu next to the clock.
+3. To upgrade, quit the old copy from the tray and replace the executable. If the path changes, switch login startup off and on again to register the new location.
+
+Windows stores the local, unencrypted database and preferences under `%LOCALAPPDATA%\Rooznegar` in `activity.sqlite3` and `settings.json`. The optional **Launch at login** setting registers the current executable with `--tray` for this Windows user. Recording remains off until you start it. Disable this option before removing the app.
 
 ## Install on KDE Plasma
 
@@ -43,6 +51,7 @@ The settings menu in the window offers the same actions as the tray menu. Login 
 - The default is a daily report. Choose Week or Date range to include all records from the start date through the end date, inclusive. Weeks start on Saturday by default. Previous and next move by a full reporting period. Click a day in the weekly chart for its timeline. Long ranges group adjacent days in the chart. The table and totals retain full detail.
 - Search for an app or title and use the checkboxes to include individual tabs, documents or whole apps. The sidebar shows available durations. The total, chart, table and export reflect the current selection.
 - Switch between time intervals, totals by window title and totals by application. Click a column heading to sort.
+- Select one completed row in **Intervals** and click **Delete row** or press **Delete**. Confirm the title and time to remove that interval permanently. If an activity continued across midnight, this removes only the displayed day segment. Stop recording before deleting the live interval. Summary rows cannot be deleted.
 - Export the filtered report as a three-sheet Excel workbook. Each sheet has its own filters and subtotal. Durations are numeric and support totals over 24 hours. Workbook dates use the Gregorian calendar.
 - Excel headings and sheet direction follow the selected language.
 
@@ -52,22 +61,29 @@ The settings menu in the window offers the same actions as the tray menu. Login 
 
 ## What is recorded
 
-Rooznegar stores the application identifier or name, window caption, start time and end time. A temporary KWin script reports changes in focus and caption and sends a one-second heartbeat while recording. Switching browser tabs changes the entry when the window caption changes. A document viewer may expose the PDF title instead of its filename. Two identical captions within an app are grouped together. The app does not request browser history, URLs, file contents, screenshots or keystrokes.
+Rooznegar stores the application identifier or name, window caption, start time and end time. On Windows, it samples the foreground window every 350 ms while recording and skips unavailable captions and secure desktops. On KDE Plasma, a temporary KWin script reports changes in focus and caption and sends a one-second heartbeat while recording. Switching browser tabs changes the entry when the window caption changes. A document viewer may expose the PDF title instead of its filename. Two identical captions within an app are grouped together. The app does not request browser history, URLs, file contents, screenshots or keystrokes.
 
 Foreground time can include time away from the keyboard. A screen-lock signal pauses attribution when available. Gaps longer than five seconds between observations are excluded. A lost KWin connection stops recording. Intervals crossing midnight are split at local date boundaries. Changes shorter than one second may be missed.
 
-**Privacy:** Window titles can contain private messages, commands, document names or private browsing titles. Pause recording before sensitive work. Filtering affects reports only. The SQLite database is local and unencrypted, at `$XDG_DATA_HOME/rooznegar/activity.sqlite3` or `~/.local/share/rooznegar/activity.sqlite3`. The earlier browser version used this same path. Quit the previous version before starting the desktop client.
+**Privacy:** Window titles can contain private messages, commands, document names or private browsing titles. Pause recording before sensitive work. Filtering affects reports only. On Linux, the SQLite database is local and unencrypted, at `$XDG_DATA_HOME/rooznegar/activity.sqlite3` or `~/.local/share/rooznegar/activity.sqlite3`. The earlier browser version used this same path. Quit the previous version before starting the desktop client.
 
-Preferences are stored separately in `$XDG_CONFIG_HOME/rooznegar/settings.json` or `~/.config/rooznegar/settings.json`.
+Linux preferences are stored separately in `$XDG_CONFIG_HOME/rooznegar/settings.json` or `~/.config/rooznegar/settings.json`.
 
 ### Permanent deletion
 
-Stop recording first. Deletion applies to all applications, regardless of active report filters. It takes effect immediately after confirmation, even if you later cancel the settings dialog.
+For bulk deletion from **Manage data**, stop recording first. Bulk deletion applies to all applications, regardless of active report filters. It takes effect immediately after confirmation, even if you later cancel the settings dialog.
 
 - **Permanently delete range** uses local dates and times, inclusive of the last selected second. Check the affected record count before confirming. Fully covered rows are deleted. A partially covered interval is trimmed or split to preserve time outside the selection.
 - **Delete entire database** requires typing `DELETE` in English or `حذف` in Persian. The app removes the database file and creates an empty one. There is no in-app trash or undo. These actions do not erase separately exported workbooks, backups, snapshots or settings. They do not guarantee forensic erasure of storage media. Before uninstalling, turn off login startup in Settings to remove the per-user autostart entry.
 
 ## Development
+
+For Windows, use 64-bit Python and run these commands from the project directory. The build produces `dist/Rooznegar.exe`.
+
+```powershell
+python -m pip install PySide6-Essentials XlsxWriter PyInstaller
+python packaging/build_windows.py
+```
 
 The GUI uses Qt Widgets through PySide6, with PyQt6 as a fallback on distributions without PySide6. Dependencies are listed in [packaging/control](packaging/control). Build the Debian package on Linux with `dpkg-deb` and ordinary shell utilities.
 
@@ -80,7 +96,7 @@ The installer is written to `dist/`. For development, run `python3 main.py` in a
 ### Checks
 
 ```sh
-python3 -B -m unittest test_journal test_desktop test_preferences
+python3 -B -m unittest test_journal test_desktop test_preferences test_row test_windows
 node test_focus.cjs
 dbus-run-session -- env ROOZNEGAR_TEST_BUS=1 python3 -B test_session.py
 ```

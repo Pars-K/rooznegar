@@ -7,12 +7,28 @@ from qt import C, G, W, Qt
 APP_ID = 'local.rooznegar.App'
 
 
+def data_directory():
+    if sys.platform == 'win32':
+        return Path(os.environ.get('LOCALAPPDATA') or Path.home()/'AppData/Local')/'Rooznegar'
+    return Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')/'rooznegar'
+
+
+def startup_enabled():
+    if sys.platform == 'win32':
+        from windows import startup_enabled as enabled
+        return enabled()
+    return startup_path().exists()
+
+
 def startup_path():
     home = os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config'
     return Path(home)/'autostart'/(APP_ID+'.desktop')
 
 
 def set_startup(enabled):
+    if sys.platform == 'win32':
+        from windows import set_startup as update
+        return update(enabled)
     target = startup_path()
     if not enabled:
         target.unlink(missing_ok=True)
@@ -67,7 +83,7 @@ class Tray(C.QObject):
         self.menu.addSeparator()
         self.autostart = self.menu.addAction('اجرا هنگام ورود به دسکتاپ')
         self.autostart.setCheckable(True)
-        self.autostart.setChecked(startup_path().exists())
+        self.autostart.setChecked(startup_enabled())
         self.autostart.setEnabled(not demo)
         self.autostart.triggered.connect(self.change_startup)
         self.menu.addSeparator()
@@ -86,7 +102,7 @@ class Tray(C.QObject):
         try:
             set_startup(checked)
         except OSError as error:
-            self.autostart.setChecked(startup_path().exists())
+            self.autostart.setChecked(startup_enabled())
             W.QMessageBox.warning(self.window,self.window.windowTitle(), str(error))
 
     def activate(self, reason):
@@ -100,7 +116,7 @@ class Tray(C.QObject):
         tr = self.window.options.tr
         self.show_report.setText(tr('نمایش گزارش','Show report'))
         self.settings.setText(tr('تنظیمات','Settings'))
-        self.autostart.setChecked(startup_path().exists())
+        self.autostart.setChecked(startup_enabled())
         self.autostart.setText(tr('اجرا هنگام ورود به دسکتاپ','Launch at login'))
         self.quit_action.setText(tr('توقف و خروج','Stop and quit'))
         state = tr('ثبت روشن است','Recording') if active else tr('ثبت خاموش است','Recording off')

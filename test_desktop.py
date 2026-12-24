@@ -19,7 +19,7 @@ class Desktop(unittest.TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        config = patch.dict(os.environ,XDG_CONFIG_HOME=self.tmp.name)
+        config = patch.dict(os.environ,XDG_CONFIG_HOME=self.tmp.name,LOCALAPPDATA=self.tmp.name)
         config.start()
         self.addCleanup(config.stop)
         self.journal = demo_journal()
@@ -98,10 +98,17 @@ class Desktop(unittest.TestCase):
             self.assertFalse(w.recorder.recording)
             w.reveal()
             self.assertTrue(w.isVisible())
-        w.tray.change_startup(True)
-        self.assertIn('--tray',startup_path().read_text())
-        w.tray.change_startup(False)
-        self.assertFalse(startup_path().exists())
+        if os.name == 'nt':
+            with patch('windows.winreg.CreateKeyEx') as key, patch('windows.winreg.SetValueEx') as enable, patch('windows.winreg.DeleteValue') as disable:
+                w.tray.change_startup(True)
+                self.assertIn('--tray',enable.call_args.args[-1])
+                w.tray.change_startup(False)
+                disable.assert_called_once()
+        else:
+            w.tray.change_startup(True)
+            self.assertIn('--tray',startup_path().read_text())
+            w.tray.change_startup(False)
+            self.assertFalse(startup_path().exists())
 
 
 if __name__ == '__main__':

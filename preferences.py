@@ -1,16 +1,19 @@
 """Local preferences, inclusive report dates and explicit history deletion."""
 import json
 import os
+import sys
 from dataclasses import dataclass, asdict
 from datetime import date
 from pathlib import Path
 from qt import C, G, W, Qt
 from appearance import THEMES, effective, style, blend
 from views import FA, JALALI
-from shell import set_startup, startup_path
+from shell import set_startup, startup_enabled, data_directory
 
 
 def config_path():
+    if sys.platform=='win32':
+        return data_directory()/'settings.json'
     return Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'rooznegar'/'settings.json'
 
 
@@ -262,7 +265,7 @@ class Settings(W.QDialog):
         self.show_chart.setChecked(opt.chart)
         general.addWidget(self.show_chart)
         self.login = W.QCheckBox(tr('اجرای روزنگار هنگام ورود، با ثبت خاموش','Launch at login with recording off'))
-        self.login.setChecked(startup_path().exists())
+        self.login.setChecked(startup_enabled())
         self.login.setEnabled(window.recorder is not None)
         general.addWidget(self.login)
         general.addStretch()
@@ -351,7 +354,7 @@ class Settings(W.QDialog):
                       refresh=self.refresh.value(),chart=self.show_chart.isChecked())
         try:
             if self.window.recorder:
-                if self.login.isChecked() != startup_path().exists():
+                if self.login.isChecked() != startup_enabled():
                     set_startup(self.login.isChecked())
                 opt.save()
         except OSError as error:
